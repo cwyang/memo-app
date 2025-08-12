@@ -1,6 +1,17 @@
 'use client'
 
 import { Memo, MEMO_CATEGORIES } from '@/types/memo'
+import dynamic from 'next/dynamic'
+import rehypeSanitize from 'rehype-sanitize'
+
+// CSS for markdown preview
+import '@uiw/react-markdown-preview/markdown.css'
+
+// Avoid SSR for the markdown preview
+const MarkdownPreview = dynamic(
+  () => import('@uiw/react-markdown-preview'),
+  { ssr: false }
+)
 
 interface MemoItemProps {
   memo: Memo
@@ -99,11 +110,14 @@ export default function MemoItem({ memo, onEdit, onDelete }: MemoItemProps) {
         </div>
       </div>
 
-      {/* 내용 */}
+      {/* 내용 (Markdown Preview) */}
       <div className="mb-4">
-        <p className="text-gray-700 text-sm leading-relaxed line-clamp-3">
-          {memo.content}
-        </p>
+        <div className="prose max-w-none">
+          <MarkdownPreview
+            source={memo.content}
+            rehypePlugins={[[rehypeSanitize]]}
+          />
+        </div>
       </div>
 
       {/* 태그 */}
