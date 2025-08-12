@@ -1,10 +1,7 @@
 'use client'
 
 import { useState, useEffect, useCallback, useMemo } from 'react'
-import { v4 as uuidv4 } from 'uuid'
 import { Memo, MemoFormData } from '@/types/memo'
-import { localStorageUtils } from '@/utils/localStorage'
-import { seedSampleData } from '@/utils/seedData'
 
 export const useMemos = () => {
   const [memos, setMemos] = useState<Memo[]>([])
@@ -12,57 +9,56 @@ export const useMemos = () => {
   const [searchQuery, setSearchQuery] = useState('')
   const [selectedCategory, setSelectedCategory] = useState('all')
 
-  // 메모 로드
+  // 메모 로드 (서버 API 경유)
   useEffect(() => {
-    setLoading(true)
-    try {
-      // 샘플 데이터 시딩 (기존 데이터가 없을 때만)
-      seedSampleData()
-      const loadedMemos = localStorageUtils.getMemos()
-      setMemos(loadedMemos)
-    } catch (error) {
-      console.error('Failed to load memos:', error)
-    } finally {
-      setLoading(false)
+    const load = async () => {
+      setLoading(true)
+      try {
+        const res = await fetch('/api/memos', { cache: 'no-store' })
+        if (!res.ok) throw new Error('Failed to fetch memos')
+        const data: Memo[] = await res.json()
+        setMemos(data)
+      } catch (error) {
+        console.error('Failed to load memos:', error)
+      } finally {
+        setLoading(false)
+      }
     }
+    void load()
   }, [])
 
   // 메모 생성
-  const createMemo = useCallback((formData: MemoFormData): Memo => {
-    const newMemo: Memo = {
-      id: uuidv4(),
-      ...formData,
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-    }
-
-    localStorageUtils.addMemo(newMemo)
-    setMemos(prev => [newMemo, ...prev])
-
-    return newMemo
+  const createMemo = useCallback(async (formData: MemoFormData): Promise<Memo> => {
+    const res = await fetch('/api/memos', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(formData),
+    })
+    if (!res.ok) throw new Error('Failed to create memo')
+    const created: Memo = await res.json()
+    setMemos(prev => [created, ...prev])
+    return created
   }, [])
 
   // 메모 업데이트
   const updateMemo = useCallback(
-    (id: string, formData: MemoFormData): void => {
-      const existingMemo = memos.find(memo => memo.id === id)
-      if (!existingMemo) return
-
-      const updatedMemo: Memo = {
-        ...existingMemo,
-        ...formData,
-        updatedAt: new Date().toISOString(),
-      }
-
-      localStorageUtils.updateMemo(updatedMemo)
-      setMemos(prev => prev.map(memo => (memo.id === id ? updatedMemo : memo)))
+    async (id: string, formData: MemoFormData): Promise<void> => {
+      const res = await fetch('/api/memos', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, data: formData }),
+      })
+      if (!res.ok) throw new Error('Failed to update memo')
+      const updated: Memo = await res.json()
+      setMemos(prev => prev.map(memo => (memo.id === id ? updated : memo)))
     },
-    [memos]
+    []
   )
 
   // 메모 삭제
-  const deleteMemo = useCallback((id: string): void => {
-    localStorageUtils.deleteMemo(id)
+  const deleteMemo = useCallback(async (id: string): Promise<void> => {
+    const res = await fetch(`/api/memos?id=${encodeURIComponent(id)}`, { method: 'DELETE' })
+    if (!res.ok) throw new Error('Failed to delete memo')
     setMemos(prev => prev.filter(memo => memo.id !== id))
   }, [])
 
@@ -108,8 +104,9 @@ export const useMemos = () => {
   }, [memos, selectedCategory, searchQuery])
 
   // 모든 메모 삭제
-  const clearAllMemos = useCallback((): void => {
-    localStorageUtils.clearMemos()
+  const clearAllMemos = useCallback(async (): Promise<void> => {
+    const res = await fetch('/api/memos?all=true', { method: 'DELETE' })
+    if (!res.ok) throw new Error('Failed to clear all memos')
     setMemos([])
     setSearchQuery('')
     setSelectedCategory('all')
